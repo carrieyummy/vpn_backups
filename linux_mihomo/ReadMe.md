@@ -366,6 +366,8 @@ Linux shell、Codex 插件使用的代理环境变量配置：
 - [`linux_mihomo/.codex/.env`](./.codex/.env)
 - [`bashrc/.bashrc`](./bashrc/.bashrc)
 
+上述模板及远程同步使用的 [`proxy_setting.sh`](./mihomo-config-editor/static/proxy_setting.sh) 均通过 `NO_PROXY` / `no_proxy` 包含 `localhost,127.0.0.1,::1,10.0.0.0/8,192.168.0.0/16`，让回环地址和这两个私网网段绕过环境变量指定的代理。更新模板后，需重新合并本机配置或在配置编辑器中重新同步远程主机，再启动需要使用代理的终端或应用。
+
 Linux 图形界面代理设置：
 
 ![Linux 网络代理手动设置](./linux_setting/linux-network-proxy-manual-settings.png)

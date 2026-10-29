@@ -11,5 +11,5 @@ export http_proxy="http://<MIHOMO_LAN_IP>:<MIHOMO_MIXED_PORT>"
 export https_proxy="http://<MIHOMO_LAN_IP>:<MIHOMO_MIXED_PORT>"
 export all_proxy="socks5://<MIHOMO_LAN_IP>:<MIHOMO_MIXED_PORT>"
 
-export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8"
-export no_proxy="localhost,127.0.0.1,::1,10.0.0.0/8"
+export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,192.168.0.0/16"
+export no_proxy="localhost,127.0.0.1,::1,10.0.0.0/8,192.168.0.0/16"

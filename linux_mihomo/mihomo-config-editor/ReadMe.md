@@ -3,9 +3,9 @@
 一个局域网内使用的 `config.yaml` 简易网页编辑器。
 
 - 访问地址：`http://<MIHOMO_LAN_IP>:9091/`
-- 登录密钥：读取 `/home/azurengine/.config/mihomo/secret`
-- 配置文件：`/home/azurengine/.config/mihomo/config.yaml`
-- 服务文件：`/home/azurengine/.config/systemd/user/mihomo-config-editor.service`
+- 登录密钥：读取 `${HOME}/.config/mihomo/secret`
+- 配置文件：`${HOME}/.config/mihomo/config.yaml`
+- 服务文件：`${HOME}/.config/systemd/user/mihomo-config-editor.service`
 
 ## 远程 Linux 代理环境同步
 
@@ -19,6 +19,8 @@ IP 下拉建议来自当前 `config.yaml` 的 `lan-allowed-ips`，包括 `# - <I
 首次使用某个 IP 成功完成 SSH 检查后，用户名和密码会按 IP 写入 `remote_credentials.db`。密码以 Fernet 加密令牌保存，独立密钥保存在仅当前用户可读的 `remote_credentials.key`；后续选择该 IP 时页面只自动填入用户名，密码不会返回到浏览器，后端会直接使用保存的凭据连接 SSH。
 
 先点击“检查并预览”，确认两份文件的预计操作后再点击“确认同步”或“从远程删除配置”。同步会清理 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 及对应小写变量的旧赋值，再追加 `static/proxy_setting.sh` 中带 Mihomo 标记的唯一片段；删除操作会移除同一批变量，即使旧配置没有本工具标记，也不会删除 `.bashrc` 或 `.env` 文件本身。
+
+同步模板的 `NO_PROXY` / `no_proxy` 为 `localhost,127.0.0.1,::1,10.0.0.0/8,192.168.0.0/16`。网段配置只从模板读取；更新模板后，需对已配置的远程主机重新执行“检查并预览”和“确认同步”，并重新启动相关终端或应用。
 
 - 不存在的 `.bashrc`、`.codex` 目录或 `.codex/.env` 会自动创建。
 - 远端每个配置文件的同步备份只保留时间最近的 3 个。

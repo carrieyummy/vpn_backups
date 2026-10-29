@@ -10,6 +10,6 @@ export http_proxy="$HTTP_PROXY"
 export https_proxy="$HTTPS_PROXY"
 export all_proxy="$ALL_PROXY"
 
-export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,192.168.20.0/24"
+export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,192.168.0.0/16"
 export no_proxy="$NO_PROXY"
 # <<< mihomo-config-editor: proxy environment <<<
