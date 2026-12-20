@@ -85,6 +85,15 @@ chmod +x ./untested_install-mihomo.sh
 ./untested_install-mihomo.sh --version v1.19.27
 ```
 
+### 更新已安装的 Mihomo 内核
+
+已使用 amd64-v3 deb 安装 Mihomo 并配置用户服务的 Linux 主机，可在 VS Code 打开 [`vpn_backups.code-workspace`](../vpn_backups.code-workspace)，从“终端 → 运行任务”选择以下任务。
+
+- **检查 Mihomo 内核版本** 调用 `update-core.sh --check`，只比较版本，不安装或重启。
+- **更新 Mihomo 内核并重启用户服务** 在有新版时校验安装包，将旧内核和权限信息备份到 `~/.config/mihomo/backups/`，通过 `sudo` 安装，恢复原有网络权限并重启服务。代理连接会短暂中断。
+
+以运行 Mihomo 的普通用户执行。可在启动 VS Code 前通过 `MIHOMO_DIR` 指定运行目录，通过 `MIHOMO_UPDATE_PROXY` 指定下载代理。未设置时依次使用 `HTTPS_PROXY`、`https_proxy`，代理不可用时尝试直连。将 `MIHOMO_UPDATE_PROXY` 设为空可强制直连。
+
 ## 3. 自启动服务
 
 `mihomo-linux-amd64-v3-v1.19.28.deb` 包含系统级 systemd 服务文件：

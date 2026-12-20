@@ -22,4 +22,22 @@
       },
     ],
   },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "检查 Mihomo 内核版本",
+        "type": "process",
+        "command": "${workspaceFolder}/linux_mihomo/update-core.sh",
+        "args": ["--check"],
+        "problemMatcher": [],
+      },
+      {
+        "label": "更新 Mihomo 内核并重启用户服务",
+        "type": "process",
+        "command": "${workspaceFolder}/linux_mihomo/update-core.sh",
+        "problemMatcher": [],
+      },
+    ],
+  },
 }
