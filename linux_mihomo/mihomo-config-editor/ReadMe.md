@@ -1,8 +1,8 @@
 # Mihomo Config Editor
 
-一个局域网内使用的 `config.yaml` 简易网页编辑器。
+用 VS Code 打开 [`vpn_backups.code-workspace`](../../vpn_backups.code-workspace)，选择已安装 [依赖](./requirements.txt) 的 Python 环境，在“运行和调试”中运行 **测试 Mihomo 配置编辑器**，检查监听地址、白名单过滤和订阅 URL 保存行为。表单保存只更新已有 provider 的直接 `url` 字段，保留健康检查中的嵌套 URL 和 YAML 锚点。
 
-- 访问地址：`http://<MIHOMO_LAN_IP>:9091/`
+- 默认访问 `http://127.0.0.1:9091/`。局域网访问时，在部署机器上为编辑器指定 `--host <MIHOMO_LAN_IP>`，将占位符替换为本机内网地址。
 - 登录密钥：读取 `${HOME}/.config/mihomo/secret`
 - 配置文件：`${HOME}/.config/mihomo/config.yaml`
 - 服务文件：`${HOME}/.config/systemd/user/mihomo-config-editor.service`
@@ -26,7 +26,7 @@ IP 下拉建议来自当前 `config.yaml` 的 `lan-allowed-ips`，包括 `# - <I
 - 远端每个配置文件的同步备份只保留时间最近的 3 个。
 - 每份已有且实际修改的文件都会在远端同目录创建 `*.mihomo-proxy.<时间戳>.*.bak` 备份。
 - 成功后页面仅在当前会话显示修改后的完整内容，并以固定高度的滚动代码框呈现；刷新、重新检查或修改连接信息会清除过期显示内容，同步完成后会清除密码。
-- 登录密码不会保存、不会写入日志；服务只允许输入 IP 地址并固定连接 SSH 22 端口，也不会执行远端 shell 命令。
+- 远程登录密码会加密保存在本机。请勿提交凭据数据库或密钥文件。服务只允许输入 IP 地址并固定连接 SSH 22 端口，不执行远端 shell 命令。
 - 当前选择为自动接受远端 SSH 主机密钥，无法防范中间人攻击；仅应在可信局域网和设备上使用此页面。
 
 ## 手动管理网页服务

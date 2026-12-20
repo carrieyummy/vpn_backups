@@ -1,6 +1,7 @@
 # Runtime provider data can contain subscription nodes and credentials.
 mihomo/providers/*
 !mihomo/providers/.gitkeep
+mihomo/xdl_vpn/
 
 # Local-only secrets and environment overrides.
 # .env

@@ -1,5 +1,9 @@
-/clash_overrides/Script.local.js
+/local/*
+!/local/.gitkeep
 
+/clash_overrides/Script.local.js
+*.private.json
+*.private.js
 
 # Python bytecode is generated locally.
 __pycache__/

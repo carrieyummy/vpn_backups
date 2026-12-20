@@ -35,7 +35,7 @@ Mihomo 实际运行时读取的用户配置目录是：
 $HOME/.config/mihomo
 ```
 
-首次使用或修改了项目里的配置后，把项目里的 `mihomo/` 同步到实际运行目录：
+首次部署时，把项目里的 `mihomo/` 同步到实际运行目录。以下命令会覆盖已有的 `config.yaml`，更新前请先在仓库外备份运行配置。同步后按第 8.1 节填写占位符并准备本地节点文件，再启动服务。
 
 ```bash
 mkdir -p "$HOME/.config/mihomo"
@@ -192,7 +192,7 @@ systemctl --user disable mihomo.service
 
 ### 5.1 Mihomo 配置编辑器
 
-`mihomo-config-editor/` 是一个局域网内使用的 `config.yaml` 网页编辑器。它使用 `${HOME}/.config/mihomo/secret` 中的密钥登录，并读取或更新实际运行目录中的 `${HOME}/.config/mihomo/config.yaml`。访问地址使用：
+`mihomo-config-editor/` 是一个局域网内使用的 `config.yaml` 网页编辑器。它使用 `${HOME}/.config/mihomo/secret` 中的密钥登录，并读取或更新实际运行目录中的 `${HOME}/.config/mihomo/config.yaml`。默认只监听本机回环地址。局域网访问需在部署时指定 `--host <MIHOMO_LAN_IP>`，再使用以下地址。
 
 ```text
 http://<MIHOMO_LAN_IP>:9091
@@ -204,7 +204,7 @@ http://<MIHOMO_LAN_IP>:9091
 - 切换到完整 YAML 编辑模式，保存前先校验 YAML 格式。
 - 刷新配置，或在确认后重启 Mihomo 内核服务。
 
-下图为表单编辑效果。图片中的订阅地址、配置哈希和具体内网 IP 已脱敏；`10.100.10.` 后的数字均已遮蔽。
+下图为表单编辑效果。图片中的订阅地址、配置哈希和具体内网 IP 已脱敏。
 
 ![Mihomo 配置编辑器表单编辑效果](../img/mihomo-config-editor.png)
 
@@ -336,10 +336,11 @@ $HOME/.config/mihomo/config.yaml
 模板里还包含局域网访问控制占位符。把项目配置同步到实际运行目录后，在 `$HOME/.config/mihomo/config.yaml` 中替换这些值，不要把真实内网 IP 或订阅 token 提交回仓库：
 
 ```yaml
-bind-address: "<MIHOMO_LAN_IP>"
+bind-address: "*"
 lan-allowed-ips:
   - 127.0.0.1/32
   - "<MIHOMO_LAN_IP>/32"
+  # - "<LAN_CLIENT_IP_2>/32"
   - "<LAN_CLIENT_IP>/32"
 
 proxy-providers:
@@ -350,8 +351,14 @@ proxy-providers:
 ```
 
 - `<MIHOMO_LAN_IP>`：运行 Mihomo 的 Linux 机器内网 IP。
-- `<LAN_CLIENT_IP>`：允许访问本机代理端口的局域网客户端 IP；有多台客户端时逐行追加。
+- `<LAN_CLIENT_IP>`：允许使用本机代理端口的客户端地址。`<LAN_CLIENT_IP_2>` 是注释中的备用示例，需要时替换后取消注释。无局域网客户端时可删除客户端条目。
 - `<LIANGXINYUN_SUBSCRIPTION_URL>` / `<MOJIE_SUBSCRIPTION_URL>`：实际订阅链接。
+
+`bind-address: "*"` 监听所有本机地址，`lan-allowed-ips` 限制代理端口的访问来源。管理面板使用第 4 节的独立密钥。
+
+模板还引用了 5 个 `type: file` 的 XDL 节点文件。在 `~/.config/mihomo/xdl_vpn/` 下按 `proxy-providers` 的 `path` 准备 `linux-sg-proxy_1.yaml` 至 `linux-sg-proxy_4.yaml` 和 `us-aws.yaml`。每个文件需提供 `proxies` 列表。节点文件、订阅缓存和密钥仅存放在运行目录。请同时准备 `providers/` 目录以及规则所需的 Geo 数据。
+
+没有 XDL 文件时，在运行副本中删除 5 个 XDL provider、`XDL-节点`、`XDL-自动` 和 `良心云-XDL-自动`，同时从 `节点选择`、`自动选择` 和 `全部节点` 中移除对这些组的引用。
 
 如果只在运行 Mihomo 的同一台 Linux 机器上使用代理，可以把应用代理地址写成 `127.0.0.1:7890`。如果局域网内其他机器要使用这台机器的代理，则应用代理地址应写成 `http://<MIHOMO_LAN_IP>:7890`，并把对应客户端 IP 加到 `lan-allowed-ips`。
 
@@ -380,7 +387,7 @@ Linux 图形界面代理设置：
 http://<mihomo所在机器的IP>:9090/ui/
 ```
 
-进入 MetaCubeXD 的 `代理` / `Proxies` 页面，找到策略组 `节点选择`，把它切换为 `良心云兜底`。这是日常常用配置。
+进入 MetaCubeXD 的 `代理` / `Proxies` 页面，找到策略组 `节点选择`，默认使用 `自动选择`。需要优先使用良心云的新加坡节点时，可改选 `良心云-兜底`。
 
 配置里有：
 
@@ -403,56 +410,31 @@ profile:
 - MATCH,节点选择
 ```
 
-在 MetaCubeXD 的 `节点选择` 策略组里，常用优先看这几个选项：
+首次启动默认使用 `自动选择`。可按用途切换策略。
 
-- `良心云兜底`：日常常用。优先使用良心云的新加坡、日本、美国自动组，最后再兜到 `AI自动选择`。
-- `AI自动选择`：只在适合 AI 服务的节点池里自动测速选择。
-- `自动选择`：在两个订阅的通用自动选择组之间测速选择。
-- `故障转移`：按订阅顺序做可用性兜底。
-- `魔戒兜底`：优先使用魔戒的新加坡、日本、美国自动组，最后再兜到 `AI自动选择`。
-- `DIRECT`：手动直连。
+| 策略组 | 选择范围 |
+| --- | --- |
+| `自动选择` | 比较 `良心云-自动`、`魔戒-自动` 和 `XDL-自动` 的检测结果 |
+| `良心云-XDL-自动` | 直接在良心云和 5 个 XDL 来源中测速 |
+| `良心云-兜底`、`魔戒-兜底` | 在同一家订阅中按地区顺序回退 |
+| `故障转移` | 按顺序使用两家远程订阅的节点，不包含 XDL |
+| `全部节点` | 手选来源、节点或 `DIRECT` |
 
 ### 8.4 兜底组优先级
 
-`良心云兜底` 和 `魔戒兜底` 都是 `fallback` 组，会按列表顺序做可用性兜底。前面的候选组整体不可用时，才会继续尝试后面的组；当前面的组恢复可用后，下一轮健康检查会自动切回更靠前的组。
+`良心云-兜底` 按 `良心云-自动-新加坡` → `良心云-自动-日本` → `良心云-自动-美国` → `良心云-自动` 的顺序检查。`魔戒-兜底` 对魔戒订阅使用相同的地区顺序。各地区组按延迟自动选择可用节点。切换结果用于新连接。
 
-日常选择 `良心云兜底` 时，顺序是：
+### 8.5 节点筛选与健康检查
 
-1. `良心云新加坡自动`
-2. `良心云日本自动`
-3. `良心云美国自动`
-4. `AI自动选择`
+两家远程订阅在 provider 层按名称排除大陆、港澳台和订阅提示。XDL 在自动组中应用相同的过滤条件，`XDL-节点` 仍可手选原始节点。受控自动组和故障转移组使用 `REJECT` 兜底。
 
-选择 `魔戒兜底` 时，顺序是：
+检测目标为 ChatGPT 页面，期望 HTTP 200，超时 8 秒。检测成功只说明页面可达，无法确认登录或对话功能。可通过以下 YAML 锚点统一调整参数。
 
-1. `魔戒新加坡自动`
-2. `魔戒日本自动`
-3. `魔戒美国自动`
-4. `AI自动选择`
-
-当前配置的健康检查间隔是 `300` 秒。已经建立的连接通常不会被强制迁移，新连接会使用恢复后的选择结果。
-
-其中 `新加坡自动`、`日本自动`、`美国自动` 这些区域组本身是 `url-test`，会在对应地区节点里按延迟自动选择。
-
-### 8.5 AI 自动选择
-
-`AI自动选择` 是 `url-test` 组，会在下面两个组之间按延迟自动选择：
-
-```yaml
-AI自动选择:
-  - AI良心云自动
-  - AI魔戒自动
-```
-
-`AI良心云自动` 和 `AI魔戒自动` 都排除了中国节点（香港、台湾）、流量信息和套餐到期提示类节点：
-
-```yaml
-exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-```
-
-这样做的目的，是让 AI 相关访问默认避开更容易不稳定或不适合的节点名称，只在更适合的节点池里自动测速。
-
-注意：`url-test` 不是固定按列表顺序使用节点，而是按探测结果选择当前更合适的候选。列表顺序主要决定候选范围和面板展示顺序。
+| 锚点 | 默认值 | 用途 |
+| --- | --- | --- |
+| `ai_test_interval` | 30 秒 | provider 和直接检测节点的组 |
+| `ai_parent_test_interval` | 10 秒 | `自动选择` 及两家订阅的地区兜底组复查子组 |
+| `auto_tolerance` | 500 毫秒 | 所有 `url-test` 组的切换容差 |
 
 ## 9. 订阅更新说明
 
@@ -498,205 +480,33 @@ systemctl --user restart mihomo.service
 
 ### 9.3 情况 3：增加一个订阅
 
-下面以新增一个名为 `新订阅` 的订阅为例。订阅名可以自己改，但要保持前后一致。
-
-1. 在 `proxy-providers` 里新增订阅提供者：
+在运行副本的 `proxy-providers` 中，放在定义好锚点的 `良心云` 之后。以下配置与其他 provider 同级，订阅每 6 小时刷新一次，节点检测沿用第 8.5 节的设置。
 
 ```yaml
-proxy-providers:
-  良心云:
-    # 原有配置省略
-
-  魔戒:
-    # 原有配置省略
-
   新订阅:
     type: http
-    url: "填新订阅的订阅链接"
+    url: "<NEW_SUBSCRIPTION_URL>"
     path: ./providers/new-subscription.yaml
     interval: 21600
-    health-check:
-      enable: true
-      url: https://www.gstatic.com/generate_204
-      interval: *speedtest_interval
+    exclude-filter: *ai_exclude_filter
+    health-check: *ai_provider_health_check
 ```
 
-如果这个订阅源需要特殊请求头，例如指定 `User-Agent`，可以参考 `魔戒` 的写法添加 `header`。
+在运行目录中替换 `<NEW_SUBSCRIPTION_URL>`。如果需要指定 `User-Agent`，可参考 `魔戒` 的 `header`。
 
-测速间隔由 YAML 锚点变量 `speedtest_interval` 统一管理。现有配置在第一个订阅的健康检查中定义 `interval: &speedtest_interval 60`，其中 `60` 表示每 60 秒测速一次；其他位置使用 `interval: *speedtest_interval` 引用这个值。它同时控制订阅提供者的 `health-check`、`url-test` 自动选择组和 `fallback` 故障转移组的测速频率。需要调整频率时，只修改 `&speedtest_interval` 定义处的数值即可。
-
-不要将它与订阅提供者的 `interval: 21600` 混淆：后者控制订阅链接的拉取频率（当前为每 6 小时），前者控制节点延迟检测频率。
-
-1. 在 `proxy-groups` 里为新订阅增加基础策略组：
-
-```yaml
-  - name: 新订阅节点
-    type: select
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 新订阅
-
-  - name: 新订阅自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 新订阅
-
-  - name: 新订阅故障转移
-    type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 新订阅
-
-  - name: AI新订阅自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-    use:
-      - 新订阅
-```
-
-如果需要按地区筛选，也可以继续增加类似 `新订阅新加坡自动`、`新订阅日本自动`、`新订阅美国自动` 的组，写法参考现有的 `良心云新加坡自动`、`魔戒日本自动` 等组。
-
-1. 把新订阅接入上层策略组：
-
-```yaml
-  - name: 节点选择
-    type: select
-    proxies:
-      - 全部节点
-      - 自动选择
-      - 故障转移
-      - AI自动选择
-      - 良心云兜底
-      - 魔戒兜底
-      - 新订阅节点
-      - 新订阅自动选择
-      - 新订阅故障转移
-      - AI新订阅自动
-      - DIRECT
-
-  - name: 全部节点
-    type: select
-    proxies:
-      - 良心云节点
-      - 魔戒节点
-      - 新订阅节点
-      - DIRECT
-
-  - name: 自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: 300
-    tolerance: 50
-    proxies:
-      - 良心云自动选择
-      - 魔戒自动选择
-      - 新订阅自动选择
-
-  - name: 故障转移
-    type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: 300
-    proxies:
-      - 良心云故障转移
-      - 魔戒故障转移
-      - 新订阅故障转移
-
-  - name: AI自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: 300
-    tolerance: 50
-    proxies:
-      - AI良心云自动
-      - AI魔戒自动
-      - AI新订阅自动
-```
-
-注意：上面是示例片段，不是让你重复创建已有的 `节点选择`、`全部节点`、`自动选择`、`故障转移`、`AI自动选择`。实际修改时，应在现有同名策略组的 `proxies` 列表里追加对应条目。
+1. 在 `proxy-groups` 中复制 `魔戒-节点`、`魔戒-自动`、`魔戒-故障转移`，将副本的组名和 `use` 中的 `魔戒` 改为 `新订阅`。如需按地区兜底，一并复制三个地区组和 `魔戒-兜底`，同步替换组内引用。
+2. 在 `节点选择.proxies` 中追加需要手选的组，在 `全部节点.proxies` 中追加 `新订阅-节点`。
+3. 要参加跨来源测速，在 `自动选择.proxies` 中追加 `新订阅-自动`。要参加跨来源故障转移，在 `故障转移.use` 中追加 provider 名 `新订阅`。
 
 ### 9.4 情况 4：减少一个订阅
 
-下面以删除 `魔戒` 订阅为例。
+以删除 `魔戒` 为例。
 
-1. 从 `proxy-providers` 删除整个 `魔戒` 配置块：
+1. 从 `节点选择`、`全部节点`、`自动选择` 的 `proxies` 中删除所有 `魔戒-` 开头的引用，从 `故障转移.use` 中删除 `魔戒`。
+2. 从 `proxy-groups` 删除 `魔戒-节点`、`魔戒-自动`、三个 `魔戒-自动-地区` 组、`魔戒-兜底` 和 `魔戒-故障转移`。
+3. 从 `proxy-providers` 删除 `魔戒`。检查其余组的 `use` 和 `proxies`，确保没有悬空引用。
 
-```yaml
-proxy-providers:
-  良心云:
-    # 保留
-
-  # 删除 魔戒: 以及它下面的 type、url、path、header、interval、health-check 等配置
-```
-
-1. 删除所有只使用 `魔戒` 的策略组，例如：
-
-```yaml
-  - name: 魔戒节点
-  - name: 魔戒自动选择
-  - name: 魔戒故障转移
-  - name: 魔戒新加坡自动
-  - name: 魔戒日本自动
-  - name: 魔戒美国自动
-  - name: AI魔戒自动
-  - name: AI魔戒
-  - name: 魔戒新加坡
-  - name: 魔戒日本
-  - name: 魔戒美国
-  - name: 魔戒兜底
-```
-
-删除时要删掉每个 `- name: ...` 对应的完整 YAML 块，不能只删名字。
-
-1. 从上层策略组里删除对 `魔戒` 相关组的引用：
-
-```yaml
-  - name: 节点选择
-    proxies:
-      # 删除这些引用
-      # - 魔戒兜底
-      # - 魔戒节点
-      # - 魔戒自动选择
-      # - 魔戒故障转移
-      # - 魔戒新加坡自动
-      # - 魔戒日本自动
-      # - 魔戒美国自动
-      # - AI魔戒
-      # - AI魔戒自动
-      # - 魔戒新加坡
-      # - 魔戒日本
-      # - 魔戒美国
-
-  - name: 全部节点
-    proxies:
-      # 删除:
-      # - 魔戒节点
-
-  - name: 自动选择
-    proxies:
-      # 删除:
-      # - 魔戒自动选择
-
-  - name: 故障转移
-    proxies:
-      # 删除:
-      # - 魔戒故障转移
-
-  - name: AI自动选择
-    proxies:
-      # 删除:
-      # - AI魔戒自动
-```
-
-减少订阅后，最容易出错的是 `proxies` 里还残留已删除的策略组名称，或者 `use` 里还引用已删除的订阅提供者。修改后一定要校验配置。
+删除其他来源时，先将仍在使用的 YAML 锚点移到首次引用之前。例如，`良心云` 定义了共用过滤条件和健康检查参数，其地区组还定义了国家筛选条件。
 
 ### 9.5 修改后校验并重启
 

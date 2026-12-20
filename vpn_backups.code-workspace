@@ -1,0 +1,25 @@
+{
+  "folders": [{ "path": "." }],
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "生成本地私有 Clash 脚本",
+        "type": "node",
+        "request": "launch",
+        "program": "${workspaceFolder}/clash_overrides/build_clash_script.js",
+        "cwd": "${workspaceFolder}",
+        "console": "integratedTerminal",
+      },
+      {
+        "name": "测试 Mihomo 配置编辑器",
+        "type": "debugpy",
+        "request": "launch",
+        "module": "unittest",
+        "cwd": "${workspaceFolder}/linux_mihomo/mihomo-config-editor",
+        "args": ["discover", "-s", "tests", "-p", "test_*.py", "-v"],
+        "console": "integratedTerminal",
+      },
+    ],
+  },
+}

@@ -10,8 +10,9 @@ bind-address: "*"
 # /32 表示精确到单台主机。
 lan-allowed-ips:
   - 127.0.0.1/32      # 允许本机访问
-  - "<MIHOMO_LAN_IP>/32" # Mihomo 主机；部署时替换为实际内网 IP
-  # 已允许的内网机器；按需追加 <LAN_CLIENT_IP>/32。
+  - "<MIHOMO_LAN_IP>/32" # 允许本机访问
+  # 已允许的内网机器
+  # - "<LAN_CLIENT_IP_2>/32"
   - "<LAN_CLIENT_IP>/32"
 
 mode: rule
@@ -20,7 +21,7 @@ ipv6: false
 unified-delay: true
 tcp-concurrent: true
 
-# 访问管理面板时，在浏览器输入 mihomo 所在机器的 IP 地址和端口，如 http://<mihomo所在机器IP>:9090/ui/#/overview
+# 访问管理面板时，在浏览器输入 http://<MIHOMO_LAN_IP>:9090/ui/#/overview
 external-controller: 0.0.0.0:9090
 secret: "" # 登录密钥由 ~/.config/mihomo/secret 提供
 external-ui: ui-metacubexd
@@ -58,16 +59,24 @@ tun:
   auto-route: true
   auto-detect-interface: true
 
+# 两家订阅按名称排除大陆、港澳台及订阅提示节点，再定时检测 ChatGPT 页面。
+# 检测失败只改变自动选择结果，不会从面板删除节点；页面返回 200 不代表已验证登录和对话。
+# 部署时在运行目录替换白名单和订阅占位符，并准备 providers/、xdl_vpn/ 和 Geo 数据。
 proxy-providers:
   良心云:
     type: http
     url: "<LIANGXINYUN_SUBSCRIPTION_URL>"
     path: ./providers/liangxinyun.yaml
     interval: 21600
-    health-check:
+    exclude-filter: &ai_exclude_filter "(?i)中国|中國|大陆|大陸|内地|內地|北京|上海|广州|廣州|深圳|china|mainland|beijing|shanghai|guangzhou|shenzhen|🇨🇳|香港|港|hong[ -]?kong|🇭🇰|澳门|澳門|macau|macao|🇲🇴|台湾|台灣|臺灣|台北|臺北|taiwan|taipei|🇹🇼|(^|[^a-z])(cn|chn|hk|hkg|hkt|mo|mac|mfm|tw|twn|tpe|wap)([^a-z]|$)|剩余流量|套餐到期|距离下次|官网|流量|到期|过期|expire|traffic|subscription|重置"
+    health-check: &ai_provider_health_check
       enable: true
-      url: https://www.gstatic.com/generate_204
-      interval: &speedtest_interval 60
+      url: &ai_test_url https://chatgpt.com/
+      expected-status: &ai_expected_status 200
+      timeout: &ai_test_timeout 8000
+      # provider 节点及直接测速组共用 30 秒周期；首次启动仍立即检测。
+      interval: &ai_test_interval 30
+      lazy: false
 
   魔戒:
     type: http
@@ -77,265 +86,350 @@ proxy-providers:
       User-Agent:
         - "clash-verge-rev/v2.3.2"
     interval: 21600
-    health-check:
-      enable: true
-      url: https://www.gstatic.com/generate_204
-      interval: *speedtest_interval
+    exclude-filter: *ai_exclude_filter
+    health-check: *ai_provider_health_check
+
+  # XDL提供的本地节点配置；这里只加载 proxies，不套用文件里的其他设置。
+  XDL-1:
+    type: file
+    path: ./xdl_vpn/linux-sg-proxy_1.yaml
+    override:
+      additional-prefix: "XDL-1 / "
+    health-check: *ai_provider_health_check
+
+  XDL-2:
+    type: file
+    path: ./xdl_vpn/linux-sg-proxy_2.yaml
+    override:
+      additional-prefix: "XDL-2 / "
+    health-check: *ai_provider_health_check
+
+  XDL-3:
+    type: file
+    path: ./xdl_vpn/linux-sg-proxy_3.yaml
+    override:
+      additional-prefix: "XDL-3 / "
+    health-check: *ai_provider_health_check
+
+  XDL-4:
+    type: file
+    path: ./xdl_vpn/linux-sg-proxy_4.yaml
+    override:
+      additional-prefix: "XDL-4 / "
+    health-check: *ai_provider_health_check
+
+  XDL-US:
+    type: file
+    path: ./xdl_vpn/us-aws.yaml
+    override:
+      additional-prefix: "XDL-US / "
+    health-check: *ai_provider_health_check
 
 proxy-groups:
   - name: 节点选择
     type: select
+    # 新安装默认跨来源自动选择；store-selected=true 时仍恢复已有手选结果。
+    default-selected: 自动选择
     proxies:
-      - 全部节点
       - 自动选择
+      - XDL-自动
+      - 良心云-自动
+      - 良心云-XDL-自动
+      - 良心云-自动-新加坡
+      - 良心云-自动-日本
+      - 良心云-自动-美国
+      - 魔戒-自动
+      - 魔戒-自动-新加坡
+      - 魔戒-自动-日本
+      - 魔戒-自动-美国
       - 故障转移
-      - AI自动选择
-      - 良心云兜底
-      - 魔戒兜底
-      - 良心云节点
-      - 良心云自动选择
-      - 良心云故障转移
-      - 良心云新加坡自动
-      - 良心云日本自动
-      - 良心云美国自动
-      - AI良心云
-      - AI良心云自动
-      - 良心云新加坡
-      - 良心云日本
-      - 良心云美国
-      - 魔戒节点
-      - 魔戒自动选择
-      - 魔戒故障转移
-      - 魔戒新加坡自动
-      - 魔戒日本自动
-      - 魔戒美国自动
-      - AI魔戒
-      - AI魔戒自动
-      - 魔戒新加坡
-      - 魔戒日本
-      - 魔戒美国
-      - DIRECT
-
-  - name: 全部节点
-    type: select
-    proxies:
-      - 良心云节点
-      - 魔戒节点
+      - 全部节点
+      - XDL-节点
+      - 良心云-兜底
+      - 良心云-节点
+      - 良心云-故障转移
+      - 魔戒-兜底
+      - 魔戒-节点
+      - 魔戒-故障转移
       - DIRECT
 
   - name: 自动选择
     type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    # 嵌套父组每 10 秒复查子组，减少子节点已恢复而父组仍记为失败的等待。
+    interval: &ai_parent_test_interval 10
+    lazy: false
+    empty-fallback: REJECT
+    # 所有 url-test 组共用切换容差，单位：毫秒；修改此值统一调整。
+    tolerance: &auto_tolerance 500
     proxies:
-      - 良心云自动选择
-      - 魔戒自动选择
+      - REJECT
+      - 良心云-自动
+      - 魔戒-自动
+      - XDL-自动
 
+  # 从良心云和 XDL 节点中按既有地区排除规则及 ChatGPT 检测结果选择。
+  - name: 良心云-XDL-自动
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    exclude-filter: *ai_exclude_filter
+    proxies:
+      - REJECT
+    use:
+      - 良心云
+      - XDL-1
+      - XDL-2
+      - XDL-3
+      - XDL-4
+      - XDL-US
+
+  # XDL 自动路径同样排除大陆、港澳台与提示节点；原始手选组仍保留 provider 全部节点。
+  # 按 ChatGPT 页面检测结果自动选择，检测结果不代表已验证登录和对话。
+  - name: XDL-自动
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    tolerance: *auto_tolerance
+    lazy: false
+    exclude-filter: *ai_exclude_filter
+    proxies:
+      - REJECT
+    use:
+      - XDL-1
+      - XDL-2
+      - XDL-3
+      - XDL-4
+      - XDL-US
+
+  - name: 良心云-自动
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    proxies:
+      - REJECT
+    use:
+      - 良心云
+
+  - name: 良心云-自动-新加坡
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    # 短代码按字母边界匹配，兼容 SG01，避免 MSG 等名称误入。
+    filter: &sg_country_filter "(?i)新加坡|狮城|🇸🇬|Singapore|(^|[^a-z])(SG|SGP)([^a-z]|$)"
+    proxies:
+      - REJECT
+    use:
+      - 良心云
+
+  - name: 良心云-自动-日本
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    filter: &jp_country_filter "(?i)日本|🇯🇵|Japan|(^|[^a-z])(JP|JPN)([^a-z]|$)"
+    proxies:
+      - REJECT
+    use:
+      - 良心云
+
+  - name: 良心云-自动-美国
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    # US/LA 不再匹配 Australia、Malaysia 等单词内部的字母。
+    filter: &us_country_filter "(?i)美国|美國|🇺🇸|United States|(^|[^a-z])(US|USA|LA)([^a-z]|$)"
+    proxies:
+      - REJECT
+    use:
+      - 良心云
+
+  - name: 魔戒-自动
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    proxies:
+      - REJECT
+    use:
+      - 魔戒
+
+  - name: 魔戒-自动-新加坡
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    filter: *sg_country_filter
+    proxies:
+      - REJECT
+    use:
+      - 魔戒
+
+  - name: 魔戒-自动-日本
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    filter: *jp_country_filter
+    proxies:
+      - REJECT
+    use:
+      - 魔戒
+
+  - name: 魔戒-自动-美国
+    type: url-test
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
+    tolerance: *auto_tolerance
+    filter: *us_country_filter
+    proxies:
+      - REJECT
+    use:
+      - 魔戒
+
+  - name: 全部节点
+    type: select
+    proxies:
+      - XDL-节点
+      - 良心云-节点
+      - 魔戒-节点
+      - DIRECT
+
+  # 直接在两家订阅的原始节点间按顺序回退，避免再次检测两层故障转移组；不引入 XDL。
   - name: 故障转移
     type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
     proxies:
-      - 良心云故障转移
-      - 魔戒故障转移
+      - REJECT
+    use:
+      - 良心云
+      - 魔戒
 
-  - name: AI自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    proxies:
-      - AI良心云自动
-      - AI魔戒自动
+  - name: XDL-节点
+    type: select
+    use:
+      - XDL-1
+      - XDL-2
+      - XDL-3
+      - XDL-4
+      - XDL-US
 
-  - name: 良心云兜底
+  - name: 良心云-兜底
     type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    # 保留新加坡、日本、美国的国家优先级，父组使用较短的复查周期。
+    interval: *ai_parent_test_interval
+    lazy: false
     proxies:
-      - 良心云新加坡自动
-      - 良心云日本自动
-      - 良心云美国自动
-      - AI自动选择
+      - REJECT
+      - 良心云-自动-新加坡
+      - 良心云-自动-日本
+      - 良心云-自动-美国
+      - 良心云-自动
 
-  - name: 魔戒兜底
+  - name: 良心云-节点
+    type: select
+    empty-fallback: REJECT
+    use:
+      - 良心云
+
+  - name: 良心云-故障转移
     type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
     proxies:
-      - 魔戒新加坡自动
-      - 魔戒日本自动
-      - 魔戒美国自动
-      - AI自动选择
-
-  - name: 良心云节点
-    type: select
-    exclude-filter: "^(剩余流量|套餐到期)"
+      - REJECT
     use:
       - 良心云
 
-  - name: 良心云自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 良心云
-
-  - name: 良心云故障转移
+  - name: 魔戒-兜底
     type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 良心云
-
-  - name: 良心云新加坡自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)新加坡|狮城|🇸🇬|SG|Singapore"
-    use:
-      - 良心云
-
-  - name: 良心云日本自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)日本|🇯🇵|JP|Japan"
-    use:
-      - 良心云
-
-  - name: 良心云美国自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)美国|美國|🇺🇸|US|USA|United States|LA"
-    use:
-      - 良心云
-
-  - name: AI良心云自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-    use:
-      - 良心云
-
-  - name: AI良心云
-    type: select
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_parent_test_interval
+    lazy: false
     proxies:
-      - AI良心云自动
-    exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-    use:
-      - 良心云
+      - REJECT
+      - 魔戒-自动-新加坡
+      - 魔戒-自动-日本
+      - 魔戒-自动-美国
+      - 魔戒-自动
 
-  - name: 良心云新加坡
+  - name: 魔戒-节点
     type: select
-    filter: "(?i)新加坡|狮城|🇸🇬|SG|Singapore"
-    use:
-      - 良心云
-
-  - name: 良心云日本
-    type: select
-    filter: "(?i)日本|🇯🇵|JP|Japan"
-    use:
-      - 良心云
-
-  - name: 良心云美国
-    type: select
-    filter: "(?i)美国|美國|🇺🇸|US|USA|United States|LA"
-    use:
-      - 良心云
-
-  - name: 魔戒节点
-    type: select
-    exclude-filter: "^(剩余流量|套餐到期)"
+    empty-fallback: REJECT
     use:
       - 魔戒
 
-  - name: 魔戒自动选择
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 魔戒
-
-  - name: 魔戒故障转移
+  - name: 魔戒-故障转移
     type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    exclude-filter: "^(剩余流量|套餐到期)"
-    use:
-      - 魔戒
-
-  - name: 魔戒新加坡自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)新加坡|狮城|🇸🇬|SG|Singapore"
-    use:
-      - 魔戒
-
-  - name: 魔戒日本自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)日本|🇯🇵|JP|Japan"
-    use:
-      - 魔戒
-
-  - name: 魔戒美国自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    filter: "(?i)美国|美國|🇺🇸|US|USA|United States|LA"
-    use:
-      - 魔戒
-
-  - name: AI魔戒自动
-    type: url-test
-    url: https://www.gstatic.com/generate_204
-    interval: *speedtest_interval
-    tolerance: 50
-    exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-    use:
-      - 魔戒
-
-  - name: AI魔戒
-    type: select
+    empty-fallback: REJECT
+    url: *ai_test_url
+    expected-status: *ai_expected_status
+    timeout: *ai_test_timeout
+    interval: *ai_test_interval
+    lazy: false
     proxies:
-      - AI魔戒自动
-    exclude-filter: "香港|台湾|台灣|🇭🇰|🇹🇼|HK|HKT|TW|WAP|^(剩余流量|套餐到期)"
-    use:
-      - 魔戒
-
-  - name: 魔戒新加坡
-    type: select
-    filter: "(?i)新加坡|狮城|🇸🇬|SG|Singapore"
-    use:
-      - 魔戒
-
-  - name: 魔戒日本
-    type: select
-    filter: "(?i)日本|🇯🇵|JP|Japan"
-    use:
-      - 魔戒
-
-  - name: 魔戒美国
-    type: select
-    filter: "(?i)美国|美國|🇺🇸|US|USA|United States|LA"
+      - REJECT
     use:
       - 魔戒
 

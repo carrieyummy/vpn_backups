@@ -160,7 +160,29 @@ def extract_lan_allowed_ips_text(text):
     return "\n".join(result).rstrip("\n")
 
 
+def is_local_address(host):
+    """判断地址是否属于本机，避免在远程主机候选中列出本机接口。
+
+    参数 host 为 ipaddress 解析后的 IPv4Address 或 IPv6Address。
+    返回布尔值。仅尝试绑定临时 UDP 端口，不发送数据或连接目标主机。
+    """
+    if host.is_loopback or host.is_unspecified:
+        return True
+    family = socket.AF_INET if host.version == 4 else socket.AF_INET6
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as probe:
+            probe.bind((str(host), 0))
+    except OSError:
+        return False
+    return True
+
+
 def extract_remote_host_candidates(text):
+    """提取白名单及其注释中可选的远程单机地址。
+
+    参数 text 为完整 YAML 字符串，支持带引号的地址和单机 CIDR。
+    返回按出现顺序去重的 IP 字符串列表，跳过本机、网段及未替换的占位符。
+    """
     lines = text.splitlines()
     start, end = find_top_level_block(lines, "lan-allowed-ips")
     if start is None:
@@ -173,19 +195,21 @@ def extract_remote_host_candidates(text):
         match = entry_pattern.match(line)
         if not match:
             continue
+        entry = match.group(1)
+        if entry.startswith(('"', "'")) and entry.endswith(entry[0]):
+            entry = entry[1:-1]
         try:
-            network = ipaddress.ip_network(match.group(1), strict=False)
+            network = ipaddress.ip_network(entry, strict=False)
         except ValueError:
             continue
         if network.prefixlen != network.max_prefixlen:
             continue
         host = network.network_address
-        if host.is_loopback or str(host) == "10.100.10.33":
+        if host in seen:
             continue
-        value = str(host)
-        if value not in seen:
-            candidates.append(value)
-            seen.add(value)
+        seen.add(host)
+        if not is_local_address(host):
+            candidates.append(str(host))
     return candidates
 
 
@@ -277,6 +301,11 @@ def validate_provider_urls(provider_updates, allowed_names):
 
 
 def replace_proxy_provider_urls(text, provider_updates):
+    """更新已有 provider 的直接 URL 字段，保留嵌套配置。
+
+    参数 text 为完整 YAML 文本，provider_updates 为包含名称和 URL 的更新列表；
+    返回替换后的 YAML 文本，无法定位字段时抛出 ApiError。
+    """
     existing = extract_proxy_providers(text)
     allowed_names = {item["name"] for item in existing}
     updates = validate_provider_urls(provider_updates, allowed_names)
@@ -292,7 +321,8 @@ def replace_proxy_provider_urls(text, provider_updates):
     current_provider = None
     replaced = set()
     provider_pattern = re.compile(r"^  ([^#][^:]*):\s*(?:#.*)?$")
-    url_pattern = re.compile(r"^(\s{4,})url\s*:\s*.*$")
+    # provider 名称固定缩进两格，其直接字段缩进四格；更深的 URL 属于嵌套配置。
+    url_pattern = re.compile(r"^( {4})url\s*:\s*.*$")
 
     for index in range(providers_start + 1, providers_end):
         plain = plain_lines[index]
@@ -1162,8 +1192,11 @@ class MihomoConfigHandler(BaseHTTPRequestHandler):
 
 
 def parse_args():
+    """解析编辑器命令行参数，返回 argparse.Namespace，默认只监听本机回环地址。"""
     parser = argparse.ArgumentParser(description="Mihomo config editor")
-    parser.add_argument("--host", default="10.100.10.33")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="监听地址，默认仅限本机。局域网访问时指定本机的内网地址。"
+    )
     parser.add_argument("--port", type=int, default=9091)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
     parser.add_argument("--secret", type=Path, default=DEFAULT_SECRET_PATH)

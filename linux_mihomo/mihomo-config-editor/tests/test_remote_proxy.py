@@ -33,7 +33,8 @@ class FakeRemoteFile(io.BytesIO):
 
 
 class FakeSftp:
-    def __init__(self, home="/home/tester"):
+    def __init__(self, home):
+        """初始化模拟文件系统，home 为测试提供的远程主目录绝对路径字符串。"""
         self.home = home
         self.files = {}
         self.directories = {home: 0o700}
@@ -93,11 +94,12 @@ class FakeSftp:
 
 class RemoteProxyTests(unittest.TestCase):
     def setUp(self):
+        """为每个用例初始化代理模板、模拟用户目录和临时凭据路径。"""
         self.template_path = Path(__file__).resolve().parents[1] / "static" / "proxy_setting.sh"
         self.template = server.read_proxy_template(self.template_path)
-        self.home = "/home/tester"
         self.credentials = {"host": "192.0.2.10", "username": "tester", "password": "not-saved"}
         self.tempdir = tempfile.TemporaryDirectory()
+        self.home = Path(self.tempdir.name).as_posix()
         self.credentials_db_path = Path(self.tempdir.name) / "remote_credentials.db"
         self.credentials_key_path = Path(self.tempdir.name) / "remote_credentials.key"
 
@@ -154,15 +156,32 @@ export PATH="$PATH:/tools"
         self.assertIn('export PATH="$PATH:/tools"', updated)
 
     def test_remote_host_candidates_include_commented_entries_but_exclude_local_hosts(self):
+        """验证本机过滤、引号、注释、重复、网段及未替换占位符的处理。"""
         config_text = """lan-allowed-ips:
   - 127.0.0.1/32
-  - 10.100.10.33/32
-  - 10.100.10.16/32
-  # - 10.100.10.40/32
-  - 10.100.10.16/32
-  - 10.0.0.0/8
+  - ::1/128
+  - "192.0.2.1/32"
+  - "192.0.2.2/32"
+  # - '192.0.2.3/32'
+  - 192.0.2.2/32
+  - 192.0.2.0/24
+  - "<LAN_CLIENT_IP>/32"
 """
-        self.assertEqual(server.extract_remote_host_candidates(config_text), ["10.100.10.16", "10.100.10.40"])
+        with mock.patch.object(server.socket, "socket") as socket_factory:
+            probe = socket_factory.return_value.__enter__.return_value
+            probe.bind.side_effect = [None, OSError(errno.EADDRNOTAVAIL, "not local"),
+                                      OSError(errno.EADDRNOTAVAIL, "not local")]
+            self.assertEqual(server.extract_remote_host_candidates(config_text), ["192.0.2.2", "192.0.2.3"])
+            self.assertEqual(probe.bind.call_args_list, [
+                mock.call(("192.0.2.1", 0)), mock.call(("192.0.2.2", 0)), mock.call(("192.0.2.3", 0)),
+            ])
+
+    def test_editor_host_is_local_by_default_and_can_be_overridden(self):
+        """验证默认仅监听回环地址，部署时可以通过 --host 指定监听地址。"""
+        with mock.patch.object(server.sys, "argv", ["server.py"]):
+            self.assertEqual(server.parse_args().host, "127.0.0.1")
+        with mock.patch.object(server.sys, "argv", ["server.py", "--host", "192.0.2.1"]):
+            self.assertEqual(server.parse_args().host, "192.0.2.1")
 
     def test_successful_manual_login_is_encrypted_and_reused_without_browser_password(self):
         sftp = FakeSftp(self.home)
